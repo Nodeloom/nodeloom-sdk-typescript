@@ -183,7 +183,7 @@ try {
 
 A program that has just started does not know about an earlier stop until its first batch. Call `await client.api.getAgentControl("my-agent")` first if that matters.
 
-This stops agents that use the SDK to start their runs. To cut off model access no matter what the agent does, stop its pass. New calls are refused at once, and answers that are still running are cut off within seconds:
+This stops agents that use the SDK to start their runs. To cut off model access no matter what the agent does, stop its pass. New calls are refused at once, and answers that are still running are cut off within seconds. The API token needs the Operator role for this:
 
 ```typescript
 await client.api.stopPass(teamId, passId, "Key may have leaked");
