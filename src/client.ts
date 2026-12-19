@@ -146,7 +146,7 @@ export class NodeLoomClient {
 
   /**
    * Direct accessor to the control registry. Useful for tests or custom
-   * control workflows; production callers should rely on the implicit
+   * control logic; production callers should rely on the implicit
    * halt-detection inside {@link trace}.
    */
   get control(): ControlRegistry {
@@ -207,21 +207,6 @@ export class NodeLoomClient {
     };
     if (options?.unit) event.metric_unit = options.unit;
     if (options?.tags) event.metric_tags = options.tags;
-    this.processor.enqueue(event as any);
-  }
-
-  /**
-   * Emit a feedback event tied to a trace.
-   */
-  feedback(traceId: string, rating: number, comment?: string): void {
-    if (this.isShutdown || this.config.disabled) return;
-    const event: Record<string, unknown> = {
-      type: "feedback",
-      trace_id: traceId,
-      rating,
-      timestamp: new Date().toISOString(),
-    };
-    if (comment) event.comment = comment;
     this.processor.enqueue(event as any);
   }
 

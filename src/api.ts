@@ -1,8 +1,9 @@
 /**
  * REST API client for NodeLoom.
  *
- * SDK tokens can authenticate against all NodeLoom API endpoints.
- * This module provides a typed client for common operations.
+ * SDK tokens can read, run guardrail checks and stop things.
+ * They cannot change anything else, so an agent that is taken over cannot lift
+ * its own limits. Use the NodeLoom app for changes.
  */
 
 import type { AgentControlPayload, ControlRegistry } from "./control.js";
@@ -59,7 +60,7 @@ export class ApiClient {
   /**
    * Make an authenticated API request.
    *
-   * @param path - API path (e.g., "/api/workflows")
+   * @param path - API path (e.g., "/api/credentials")
    * @param options - Request options (method, body, params)
    * @returns Parsed JSON response
    * @throws {ApiError} If the request fails with a non-2xx status code
@@ -107,52 +108,28 @@ export class ApiClient {
     return response.json() as Promise<T>;
   }
 
-  // ── Workflow Operations ──────────────────────────────────────
-
-  /** List all workflows for a team. */
-  async listWorkflows(teamId: string): Promise<unknown[]> {
-    return this.request<unknown[]>("/api/workflows", {
-      params: { teamId },
-    });
-  }
-
-  /** Get a workflow by ID. */
-  async getWorkflow(workflowId: string): Promise<unknown> {
-    return this.request(`/api/workflows/${workflowId}`);
-  }
-
-  /** Execute a workflow. */
-  async executeWorkflow(
-    workflowId: string,
-    input?: Record<string, unknown>,
-  ): Promise<unknown> {
-    return this.request(`/api/workflows/${workflowId}/execute`, {
-      method: "POST",
-      body: input ?? {},
-    });
-  }
-
   // ── Execution Operations ─────────────────────────────────────
 
-  /** List executions for a team. */
+  /** List the agent runs of a team, or of one of its agents. The runs are in `content`. */
   async listExecutions(
     teamId: string,
     page = 0,
     size = 20,
+    agentId?: string,
   ): Promise<unknown> {
-    return this.request("/api/executions", {
-      params: { teamId, page, size },
-    });
+    const params: Record<string, string | number> = { page, size };
+    if (agentId) params.agentId = agentId;
+    return this.request(`/api/executions/team/${encodeURIComponent(teamId)}`, { params });
   }
 
-  /** Get an execution by ID. */
+  /** Get one agent run with its steps. */
   async getExecution(executionId: string): Promise<unknown> {
-    return this.request(`/api/executions/${executionId}`);
+    return this.request(`/api/executions/${encodeURIComponent(executionId)}`);
   }
 
   // ── Credential Operations ────────────────────────────────────
 
-  /** List credentials for a team. */
+  /** List the stored keys of a team. The keys themselves are never returned. */
   async listCredentials(teamId: string): Promise<unknown[]> {
     return this.request<unknown[]>("/api/credentials", {
       params: { teamId },
@@ -180,8 +157,8 @@ export class ApiClient {
       detectSemanticManipulation?: boolean;
       onViolation?: "BLOCKED" | "WARNED" | "LOGGED";
       /**
-       * SDK agent name. Required to mint a guardrail session id (Phase 2)
-       * and to dispatch incident playbooks on violations.
+       * SDK agent name. Required to get a guardrail session id, which agents
+       * with required guardrails need.
        */
       agentName?: string;
       [key: string]: unknown;
@@ -243,118 +220,25 @@ export class ApiClient {
   }
 
 
-  // ── Feedback Operations ────────────────────────────────────
-
-  async submitFeedback(request: {
-    execution_id: string;
-    rating: number;
-    comment?: string;
-    tags?: Record<string, string>;
-    trace_id?: string;
-    span_id?: string;
-    user_identifier?: string;
-  }): Promise<unknown> {
-    return this.request("/api/sdk/v1/feedback", { method: "POST", body: request });
-  }
-
-  async listFeedback(executionId?: string, page = 0, size = 20): Promise<unknown> {
-    const params: Record<string, string | number> = { page, size };
-    if (executionId) params.execution_id = executionId;
-    return this.request("/api/sdk/v1/feedback", { params });
-  }
-
-  // ── Sentiment Operations ─────────────────────────────────
-
-  async analyzeSentiment(text: string, traceId?: string): Promise<unknown> {
-    const body: Record<string, unknown> = { text };
-    if (traceId) body.trace_id = traceId;
-    return this.request("/api/sdk/v1/sentiment", { method: "POST", body });
-  }
-
   // ── Cost Operations ──────────────────────────────────────
 
-  async getCosts(options?: { from?: string; to?: string; workflowId?: string }): Promise<unknown> {
+  /**
+   * Get the cost summary of the team, or of one agent. Times are ISO 8601 with
+   * a time zone, for example `2026-01-01T00:00:00Z`.
+   */
+  async getCosts(options?: { from?: string; to?: string; agentId?: string }): Promise<unknown> {
     const params: Record<string, string> = {};
     if (options?.from) params.from = options.from;
     if (options?.to) params.to = options.to;
-    if (options?.workflowId) params.workflow_id = options.workflowId;
+    if (options?.agentId) params.agentId = options.agentId;
     return this.request("/api/sdk/v1/costs", { params });
   }
 
-  // ── Webhook Operations ───────────────────────────────────
+  // ── Agent Guardrails ──────────────────────────────────────
 
-  async registerWebhook(url: string, secret?: string, eventTypes?: string[]): Promise<unknown> {
-    const body: Record<string, unknown> = { url };
-    if (secret) body.secret = secret;
-    if (eventTypes) body.event_types = eventTypes;
-    return this.request("/api/sdk/v1/alerts/webhooks", { method: "POST", body });
-  }
-
-  async listWebhooks(): Promise<unknown[]> {
-    return this.request<unknown[]>("/api/sdk/v1/alerts/webhooks");
-  }
-
-  async deleteWebhook(webhookId: string): Promise<void> {
-    return this.request(`/api/sdk/v1/alerts/webhooks/${webhookId}`, { method: "DELETE" });
-  }
-
-  // ── Prompt Operations ────────────────────────────────────
-
-  async createPrompt(request: {
-    name: string;
-    content: string;
-    description?: string;
-    variables?: Record<string, unknown>;
-    model_hint?: string;
-  }): Promise<unknown> {
-    return this.request("/api/sdk/v1/prompts", { method: "POST", body: request });
-  }
-
-  async getPrompt(name: string, version?: number): Promise<unknown> {
-    const params: Record<string, string | number> = {};
-    if (version !== undefined) params.version = version;
-    return this.request(`/api/sdk/v1/prompts/${name}`, { params });
-  }
-
-  async listPrompts(): Promise<unknown[]> {
-    return this.request<unknown[]>("/api/sdk/v1/prompts");
-  }
-
-  // ── Red Team Operations ──────────────────────────────────
-
-  async startRedTeamScan(workflowId: string, categories?: string[]): Promise<unknown> {
-    const body: Record<string, unknown> = { workflow_id: workflowId };
-    if (categories) body.categories = categories;
-    return this.request("/api/sdk/v1/redteam/scan", { method: "POST", body });
-  }
-
-  async getRedTeamScan(scanId: string): Promise<unknown> {
-    return this.request(`/api/sdk/v1/redteam/scan/${scanId}`);
-  }
-
-  // ── Evaluation Operations ────────────────────────────────
-
-  async triggerEvaluation(executionId: string): Promise<unknown> {
-    return this.request("/api/sdk/v1/evaluate", { method: "POST", body: { execution_id: executionId } });
-  }
-
-  // ── Metrics Operations ───────────────────────────────────
-
-  // ── Agent Callback Operations ──────────────────────────────
-
-  async setCallbackUrl(agentName: string, callbackUrl: string): Promise<unknown> {
-    return this.request(`/api/sdk/v1/agents/${agentName}/callback`, {
-      method: "POST", body: { callback_url: callbackUrl },
-    });
-  }
-
-  async removeCallbackUrl(agentName: string): Promise<void> {
-    return this.request(`/api/sdk/v1/agents/${agentName}/callback`, { method: "DELETE" });
-  }
-
-  /** Get the current guardrail configuration (read-only). Configure via NodeLoom UI. */
+  /** Get the current guardrail configuration (read-only). Change it in the NodeLoom app. */
   async getGuardrailConfig(agentName: string): Promise<unknown> {
-    return this.request(`/api/sdk/v1/agents/${agentName}/guardrails`);
+    return this.request(`/api/sdk/v1/agents/${encodeURIComponent(agentName)}/guardrails`);
   }
 
   // ── Remote Control (kill switch) ──────────────────────────────
@@ -366,7 +250,7 @@ export class ApiClient {
    */
   async getAgentControl(agentName: string): Promise<AgentControlPayload> {
     const response = await this.request<AgentControlPayload>(
-      `/api/sdk/v1/agents/${agentName}/control`,
+      `/api/sdk/v1/agents/${encodeURIComponent(agentName)}/control`,
     );
     if (this.controlRegistry) {
       this.controlRegistry.updateFromPayload(response);
@@ -376,11 +260,49 @@ export class ApiClient {
 
   // ── Metrics Operations ───────────────────────────────────
 
+  /** Get custom metrics, summed up. Times as in {@link getCosts}. */
   async getMetrics(options?: { name?: string; from?: string; to?: string }): Promise<unknown> {
     const params: Record<string, string> = {};
     if (options?.name) params.name = options.name;
     if (options?.from) params.from = options.from;
     if (options?.to) params.to = options.to;
     return this.request("/api/sdk/v1/metrics", { params });
+  }
+
+  // ── Key Firewall ─────────────────────────────────────────
+
+  /** List the passes of a team with their limits and what they spent. */
+  async listPasses(teamId: string): Promise<unknown[]> {
+    return this.request<unknown[]>(`/api/gateway/team/${encodeURIComponent(teamId)}/passes`);
+  }
+
+  /**
+   * Stop a pass at once. Answers that are still running are cut off. Only a
+   * team admin can start it again, in the NodeLoom app.
+   */
+  async stopPass(teamId: string, passId: string, reason?: string): Promise<unknown> {
+    return this.request(
+      `/api/gateway/team/${encodeURIComponent(teamId)}/passes/${encodeURIComponent(passId)}/stop`,
+      { method: "POST", body: reason ? { reason } : {} },
+    );
+  }
+
+  /** List calls made with passes, newest first. */
+  async listRequests(
+    teamId: string,
+    options: {
+      passId?: string;
+      outcome?: "ALLOWED" | "BLOCKED" | "WAITING" | "FAILED" | "CUT_OFF";
+      page?: number;
+      size?: number;
+    } = {},
+  ): Promise<{ items: unknown[]; total: number; page: number; size: number }> {
+    const params: Record<string, string | number> = {
+      page: options.page ?? 0,
+      size: options.size ?? 50,
+    };
+    if (options.passId) params.passId = options.passId;
+    if (options.outcome) params.outcome = options.outcome;
+    return this.request(`/api/gateway/team/${encodeURIComponent(teamId)}/requests`, { params });
   }
 }

@@ -125,24 +125,12 @@ export interface MetricEvent {
   timestamp: string;
 }
 
-/**
- * A feedback event tied to a trace.
- */
-export interface FeedbackEvent {
-  type: "feedback";
-  trace_id: string;
-  rating: number;
-  comment?: string;
-  timestamp: string;
-}
-
 export type TelemetryEvent =
   | TraceStartEvent
   | SpanEvent
   | TraceEndEvent
   | StandaloneEvent
-  | MetricEvent
-  | FeedbackEvent;
+  | MetricEvent;
 
 /**
  * Batch payload sent to the telemetry endpoint.

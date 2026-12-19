@@ -320,7 +320,7 @@ describe("Trace", () => {
       llmSpan.setInput({
         messages: [{ role: "user", content: "What is NodeLoom?" }],
       });
-      llmSpan.setOutput({ text: "NodeLoom is a workflow platform." });
+      llmSpan.setOutput({ text: "NodeLoom is a firewall for AI keys." });
       llmSpan.setTokenUsage({
         promptTokens: 15,
         completionTokens: 10,
@@ -336,7 +336,7 @@ describe("Trace", () => {
 
       // End trace
       trace.end("success", {
-        output: { answer: "NodeLoom is a workflow automation platform." },
+        output: { answer: "NodeLoom is a firewall for AI keys." },
       });
 
       await client.flush();

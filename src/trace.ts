@@ -104,20 +104,6 @@ export class Trace {
   }
 
   /**
-   * Submit feedback for this trace.
-   */
-  feedback(rating: number, comment?: string): void {
-    const event: Record<string, unknown> = {
-      type: "feedback",
-      trace_id: this.id,
-      rating,
-      timestamp: new Date().toISOString(),
-    };
-    if (comment) event.comment = comment;
-    this.processor.enqueue(event as any);
-  }
-
-  /**
    * Creates a new span within this trace.
    *
    * @param name - Human-readable name for the span (e.g. "openai-chat-completion").
