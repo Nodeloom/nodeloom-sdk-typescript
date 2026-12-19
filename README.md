@@ -1,20 +1,26 @@
 # NodeLoom TypeScript SDK
 
-TypeScript/JavaScript SDK for instrumenting AI agents and sending telemetry to [NodeLoom](https://nodeloom.io).
+[NodeLoom](https://nodeloom.io) is a firewall for AI keys. Your apps and agents get a pass instead of the real key, with spending, model and tool limits, and you can shut a pass off at once.
+
+You do not need this SDK to use a pass: any OpenAI or Claude client works (see [Use a pass](#use-a-pass)). The SDK adds three things:
+
+- **Agent activity**: see each agent run, its model calls, tool calls and token usage in NodeLoom
+- **Guardrail checks**: check text for prompt injection, personal data and your own rules
+- **Remote stop**: an agent you stop in NodeLoom can no longer start new runs
 
 ## Features
 
 - Fire-and-forget telemetry that never blocks your application
 - Automatic batching and retry with exponential backoff
 - Full TypeScript support with strict types
-- Built-in LangChain integration
+- Built-in integrations for LangChain and Claude Managed Agents
 - Dual output: ESM and CommonJS
 - Bounded in-memory queue prevents unbounded memory growth
 - Zero hard runtime dependencies
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 20+
 
 ## Installation
 
@@ -37,16 +43,41 @@ const trace = client.trace("my-agent", {
 
 const span = trace.span("openai-call", SpanType.LLM);
 span.setInput({ messages: [{ role: "user", content: "What is NodeLoom?" }] });
-span.setOutput({ text: "NodeLoom is an AI agent operations platform." });
+span.setOutput({ text: "NodeLoom is a firewall for AI keys." });
 span.setTokenUsage({ promptTokens: 15, completionTokens: 20, model: "gpt-5.6-terra" });
 span.end();
 
 trace.end("success", {
-  output: { response: "NodeLoom is an AI agent operations platform." },
+  output: { response: "NodeLoom is a firewall for AI keys." },
 });
 
 await client.shutdown();
 ```
+
+## Use a pass
+
+Create a pass in NodeLoom, then change the key and the address in the client you already use. Nothing else changes, and the real key never reaches your app.
+
+```typescript
+import OpenAI from "openai";
+import Anthropic from "@anthropic-ai/sdk";
+
+const openai = new OpenAI({
+  baseURL: "https://api.nodeloom.io/gw/openai/v1",
+  apiKey: "nlp_your_pass",
+});
+const claude = new Anthropic({
+  baseURL: "https://api.nodeloom.io/gw/anthropic",
+  apiKey: "nlp_your_pass",
+});
+```
+
+| Provider | Address |
+|----------|---------|
+| OpenAI | `https://api.nodeloom.io/gw/openai/v1` |
+| Claude | `https://api.nodeloom.io/gw/anthropic` |
+
+If you host NodeLoom yourself, use your own address instead of `https://api.nodeloom.io`. A pass (`nlp_...`) is for model and tool calls. The SDK itself uses an API token (`sdk_...`).
 
 ## Traces and Spans
 
@@ -74,10 +105,10 @@ childSpan.end();
 parentSpan.end();
 ```
 
-### Standalone Events
+### Custom Metrics
 
 ```typescript
-client.event("guardrail_triggered", "warn", { rule: "pii_detected" });
+client.metric("answer_seconds", 1.8, { unit: "s", tags: { region: "eu" } });
 ```
 
 ### Error Handling
@@ -118,6 +149,50 @@ The callback handler automatically instruments LLM calls, chain runs, tool invoc
 
 Requires `@langchain/core` >= 0.1.0 as an optional peer dependency.
 
+## Guardrail Checks
+
+```typescript
+// The team is taken from your API token, so the first argument can stay empty.
+const result = await client.api.checkGuardrails("", userInput, {
+  detectPromptInjection: true,
+  redactPii: true,
+  agentName: "my-agent",
+});
+if (!result.passed) {
+  // do not send the text to the model
+}
+```
+
+The check runs on the text you send. It does not look at anything you do not pass to it.
+
+## Remote Stop
+
+When someone stops an agent, or the whole team, in NodeLoom, the SDK learns about it with the next batch of activity or within 60 seconds, and throws `AgentHaltedError` when the agent starts a new trace:
+
+```typescript
+import { AgentHaltedError } from "@nodeloom/sdk";
+
+try {
+  const trace = client.trace("my-agent");
+  // ...
+} catch (error) {
+  if (error instanceof AgentHaltedError) console.log("Stopped:", error.message);
+  else throw error;
+}
+```
+
+A program that has just started does not know about an earlier stop until its first batch. Call `await client.api.getAgentControl("my-agent")` first if that matters.
+
+This stops agents that use the SDK to start their runs. To cut off model access no matter what the agent does, stop its pass. New calls are refused at once, and answers that are still running are cut off within seconds:
+
+```typescript
+await client.api.stopPass(teamId, passId, "Key may have leaked");
+```
+
+## API Access
+
+`client.api` reads data from NodeLoom: agent runs, passes, calls, costs, metrics and stored keys (names only, never the key). An API token can read, run guardrail checks, report activity, and stop agents and passes. It cannot change anything else, so an agent that is taken over cannot lift its own limits. Make changes in the NodeLoom app.
+
 ## Configuration
 
 ```typescript
@@ -140,6 +215,7 @@ const client = new NodeLoomClient({
 | `flushIntervalMs` | `5000` | Milliseconds between automatic flushes |
 | `maxQueueSize` | `10000` | Max queued events before dropping |
 | `maxRetries` | `3` | Retry attempts for failed requests |
+| `controlPollIntervalMs` | `60000` | Milliseconds between checks for a remote stop, 0 to turn them off |
 | `disabled` | `false` | Set to `true` to disable telemetry |
 
 ## Development
