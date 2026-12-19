@@ -40,12 +40,12 @@ describe("ApiClient", () => {
       vi.stubGlobal("fetch", mockFetch);
 
       const client = new ApiClient("sdk_mykey");
-      const result = await client.request("/api/workflows", {
+      const result = await client.request("/api/credentials", {
         params: { teamId: "t1" },
       });
 
       expect(mockFetch).toHaveBeenCalledWith(
-        "https://api.nodeloom.io/api/workflows?teamId=t1",
+        "https://api.nodeloom.io/api/credentials?teamId=t1",
         expect.objectContaining({
           method: "GET",
           headers: expect.objectContaining({
@@ -65,7 +65,7 @@ describe("ApiClient", () => {
       vi.stubGlobal("fetch", mockFetch);
 
       const client = new ApiClient("sdk_test");
-      await client.request("/api/workflows/wf-1/execute", {
+      await client.request("/api/guardrails/check", {
         method: "POST",
         body: { input: "hello" },
       });
@@ -99,10 +99,10 @@ describe("ApiClient", () => {
       }));
 
       const client = new ApiClient("sdk_test");
-      await expect(client.request("/api/workflows")).rejects.toThrow(ApiError);
+      await expect(client.request("/api/credentials")).rejects.toThrow(ApiError);
 
       try {
-        await client.request("/api/workflows");
+        await client.request("/api/credentials");
       } catch (e) {
         expect((e as ApiError).statusCode).toBe(403);
         expect((e as ApiError).message).toContain("Access denied");
@@ -118,7 +118,7 @@ describe("ApiClient", () => {
       }));
 
       const client = new ApiClient("sdk_test");
-      await expect(client.request("/api/workflows")).rejects.toThrow(ApiError);
+      await expect(client.request("/api/credentials")).rejects.toThrow(ApiError);
     });
   });
 
@@ -136,44 +136,31 @@ describe("ApiClient", () => {
       client = new ApiClient("sdk_test");
     });
 
-    it("listWorkflows sends correct request", async () => {
-      await client.listWorkflows("team-1");
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://api.nodeloom.io/api/workflows?teamId=team-1",
-        expect.any(Object),
-      );
+    it.each<[string, (c: ApiClient) => Promise<unknown>, string, string, unknown?]>([
+      ["listExecutions", (c) => c.listExecutions("team/1"), "GET", "/api/executions/team/team%2F1?page=0&size=20"],
+      ["listExecutions of an agent", (c) => c.listExecutions("t", 0, 20, "a"), "GET", "/api/executions/team/t?page=0&size=20&agentId=a"],
+      ["getExecution", (c) => c.getExecution("e 1"), "GET", "/api/executions/e%201"],
+      ["listCredentials", (c) => c.listCredentials("t"), "GET", "/api/credentials?teamId=t"],
+      ["getCosts", (c) => c.getCosts({ from: "f", agentId: "a" }), "GET", "/api/sdk/v1/costs?from=f&agentId=a"],
+      ["getMetrics", (c) => c.getMetrics({ name: "m" }), "GET", "/api/sdk/v1/metrics?name=m"],
+      ["getGuardrailConfig", (c) => c.getGuardrailConfig("my agent"), "GET", "/api/sdk/v1/agents/my%20agent/guardrails"],
+      ["getAgentControl", (c) => c.getAgentControl("my agent"), "GET", "/api/sdk/v1/agents/my%20agent/control"],
+      ["listPasses", (c) => c.listPasses("t"), "GET", "/api/gateway/team/t/passes"],
+      ["stopPass", (c) => c.stopPass("t", "p", "leaked"), "POST", "/api/gateway/team/t/passes/p/stop", { reason: "leaked" }],
+      ["stopPass without a reason", (c) => c.stopPass("t", "p"), "POST", "/api/gateway/team/t/passes/p/stop", {}],
+      ["listRequests", (c) => c.listRequests("t", { passId: "p", outcome: "BLOCKED" }), "GET", "/api/gateway/team/t/requests?page=0&size=50&passId=p&outcome=BLOCKED"],
+    ])("%s sends exactly what the backend expects", async (_name, call, method, path, body) => {
+      await call(client);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const [url, options] = mockFetch.mock.calls[0];
+      expect(url).toBe("https://api.nodeloom.io" + path);
+      expect(options.method).toBe(method);
+      expect(options.body).toBe(body === undefined ? undefined : JSON.stringify(body));
     });
 
-    it("getWorkflow sends correct request", async () => {
-      await client.getWorkflow("wf-1");
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://api.nodeloom.io/api/workflows/wf-1",
-        expect.any(Object),
-      );
-    });
-
-    it("executeWorkflow sends POST with body", async () => {
-      await client.executeWorkflow("wf-1", { query: "test" });
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://api.nodeloom.io/api/workflows/wf-1/execute",
-        expect.objectContaining({ method: "POST" }),
-      );
-    });
-
-    it("getExecution sends correct request", async () => {
-      await client.getExecution("ex-1");
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://api.nodeloom.io/api/executions/ex-1",
-        expect.any(Object),
-      );
-    });
-
-    it("listCredentials sends correct request", async () => {
-      await client.listCredentials("team-1");
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://api.nodeloom.io/api/credentials?teamId=team-1",
-        expect.any(Object),
-      );
+    it("only reads, checks and stops, since API tokens can do nothing else", () => {
+      const names = Object.getOwnPropertyNames(ApiClient.prototype);
+      expect(names.filter((n) => !/^(constructor|request|list|get|checkGuardrails|stopPass)/.test(n))).toEqual([]);
     });
   });
 });
