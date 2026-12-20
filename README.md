@@ -1,9 +1,10 @@
 # NodeLoom TypeScript SDK
 
-[NodeLoom](https://nodeloom.io) is a firewall for AI keys. Your apps and agents get a pass instead of the real key, with spending, model and tool limits, and you can shut a pass off at once.
+[NodeLoom](https://nodeloom.io) is a firewall for AI agents. It limits what they may spend and do, keeps your provider keys out of their reach, and asks a person before something important happens.
 
-You do not need this SDK to use a pass: any OpenAI or Claude client works (see [Use a pass](#use-a-pass)). The SDK adds three things:
+You do not need this SDK to use a pass: any OpenAI or Claude client works (see [Use a pass](#use-a-pass)). The SDK adds four things:
 
+- **Ask a person**: one line before a payment or a delete, and your app goes on or stops
 - **Agent activity**: see each agent run, its model calls, tool calls and token usage in NodeLoom
 - **Guardrail checks**: check text for prompt injection, personal data and your own rules
 - **Remote stop**: an agent you stop in NodeLoom can no longer start new runs
@@ -43,12 +44,12 @@ const trace = client.trace("my-agent", {
 
 const span = trace.span("openai-call", SpanType.LLM);
 span.setInput({ messages: [{ role: "user", content: "What is NodeLoom?" }] });
-span.setOutput({ text: "NodeLoom is a firewall for AI keys." });
+span.setOutput({ text: "NodeLoom is a firewall for AI agents." });
 span.setTokenUsage({ promptTokens: 15, completionTokens: 20, model: "gpt-5.6-terra" });
 span.end();
 
 trace.end("success", {
-  output: { response: "NodeLoom is a firewall for AI keys." },
+  output: { response: "NodeLoom is a firewall for AI agents." },
 });
 
 await client.shutdown();
@@ -78,6 +79,25 @@ const claude = new Anthropic({
 | Claude | `https://api.nodeloom.io/gw/anthropic` |
 
 If you host NodeLoom yourself, use your own address instead of `https://api.nodeloom.io`. A pass (`nlp_...`) is for model and tool calls. The SDK itself uses an API token (`sdk_...`).
+
+## Ask a person
+
+Give your app a pass and set two variables: `NODELOOM_PASS`, and `NODELOOM_ENDPOINT` if you host NodeLoom yourself.
+
+```typescript
+import { ask } from "@nodeloom/sdk"; // reads NODELOOM_PASS and NODELOOM_ENDPOINT
+
+const answer = await ask("send_payment", { amount: 4200, recipient: "ACME" });
+if (answer.approved) await sendPayment(4200, "ACME");
+```
+
+The rules and policies of your team answer at once, or a person decides in NodeLoom or Slack, and sees every detail you send. The call waits until then. Without a decision the request expires after 24 hours.
+
+Only `approved` means yes. The status can also be `refused` or `expired`, and problems such as a stopped pass raise an error. Rules for an action start with `app/`, like `app/send_payment`.
+
+Each call is a question of its own. If your app may restart while it waits, set `{ key: "invoice-1093" }` as the third argument: asking again with the same key and details returns to the first question. `timeoutMs` limits how long you wait, and asking again with the same key picks the question up later.
+
+`new PassClient({ pass, endpoint })` takes the pass and the address from your code instead.
 
 ## Traces and Spans
 
