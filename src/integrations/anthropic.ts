@@ -21,10 +21,10 @@
  * ```
  */
 
-import { NodeLoomClient } from "../client";
-import { Trace } from "../trace";
-import { Span } from "../span";
-import { SpanType, Status } from "../types";
+import { NodeLoomClient } from "../client.js";
+import { Trace } from "../trace.js";
+import { Span } from "../span.js";
+import { SpanType, Status } from "../types.js";
 
 export interface ManagedAgentsHandlerOptions {
   guardrails?: boolean;
