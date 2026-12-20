@@ -19,12 +19,12 @@
  *
  * const span = trace.span("openai-call", SpanType.LLM);
  * span.setInput({ messages: [{ role: "user", content: "What is NodeLoom?" }] });
- * span.setOutput({ text: "NodeLoom is a firewall for AI keys." });
+ * span.setOutput({ text: "NodeLoom is a firewall for AI agents." });
  * span.setTokenUsage({ promptTokens: 15, completionTokens: 20, model: "gpt-5.6-terra" });
  * span.end();
  *
  * trace.end("success", {
- *   output: { response: "NodeLoom is a firewall for AI keys." },
+ *   output: { response: "NodeLoom is a firewall for AI agents." },
  * });
  *
  * await client.shutdown();
@@ -35,6 +35,9 @@
 
 // Core client
 export { NodeLoomClient } from "./client.js";
+
+// Ask before acting, with a pass
+export { ask, PassClient, type Answer, type AskOptions } from "./ask.js";
 
 // API client
 export { ApiClient, ApiError } from "./api.js";

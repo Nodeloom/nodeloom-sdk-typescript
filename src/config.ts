@@ -1,7 +1,7 @@
 /**
  * SDK version string, kept in sync with package.json.
  */
-export const SDK_VERSION = "0.11.0";
+export const SDK_VERSION = "0.12.0";
 
 /**
  * Language identifier included in every batch payload.
@@ -75,7 +75,7 @@ export interface ResolvedConfig {
   requestTimeoutMs: number;
 }
 
-const DEFAULT_ENDPOINT = "https://api.nodeloom.io";
+export const DEFAULT_ENDPOINT = "https://api.nodeloom.io";
 const DEFAULT_MAX_BATCH_SIZE = 100;
 const DEFAULT_FLUSH_INTERVAL_MS = 5_000;
 const DEFAULT_MAX_QUEUE_SIZE = 10_000;
@@ -88,7 +88,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 // Trailing-slash stripping via a linear scan. The regex /\/+$/ would work
 // but CodeQL's polynomial-ReDoS check flags it; a single-pass slice is
 // equivalent and avoids the static-analysis noise.
-function stripTrailingSlashes(s: string): string {
+export function stripTrailingSlashes(s: string): string {
   let end = s.length;
   while (end > 0 && s.charCodeAt(end - 1) === 47 /* '/' */) end--;
   return end === s.length ? s : s.slice(0, end);
