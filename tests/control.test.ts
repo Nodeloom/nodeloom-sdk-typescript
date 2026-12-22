@@ -117,25 +117,91 @@ describe("ControlRegistry", () => {
     expect(registry.get("agent-1").guardrailSessionTtlSeconds).toBe(300);
   });
 
-  it("does not let an agent-source payload clear a team halt", () => {
+  it("does not let a stale agent-source payload clear a team halt", () => {
     const registry = new ControlRegistry();
     registry.updateFromPayload({
       agent_name: "agent-1",
       halted: true,
       halt_source: "team",
       halt_reason: "incident",
-      revision: 1_000_000,
+      revision: 2_000_001,
+      require_guardrails: "OFF",
+    });
+    // A late piggy-backed response from before the team stop
+    registry.updateFromPayload({
+      agent_name: "agent-2",
+      halted: false,
+      halt_source: "none",
+      revision: 1_000_005,
+      require_guardrails: "OFF",
+    });
+    expect(registry.get("agent-1").halted).toBe(true);
+    expect(registry.get("agent-2").haltSource).toBe("team");
+  });
+
+  it("clears a team halt when the team is resumed (halt_source none)", () => {
+    const registry = new ControlRegistry();
+    // Backend: team revision 2 -> composite 2_000_001; resume bumps it to 3.
+    registry.updateFromPayload({
+      agent_name: "agent-1",
+      halted: true,
+      halt_source: "team",
+      halt_reason: "incident",
+      revision: 2_000_001,
+      require_guardrails: "OFF",
+    });
+    expect(registry.isHalted("never-seen-agent")).toBe(true);
+
+    registry.updateFromPayload({
+      agent_name: "agent-1",
+      halted: false,
+      halt_source: "none",
+      revision: 3_000_001,
+      require_guardrails: "OFF",
+    });
+
+    for (const name of ["agent-1", "never-seen-agent"]) {
+      expect(registry.isHalted(name)).toBe(false);
+      const state = registry.get(name);
+      expect(state.halted).toBe(false);
+      expect(state.haltReason).toBeNull();
+    }
+  });
+
+  it("clears a team halt on resume but keeps an agent that is stopped on its own", () => {
+    const registry = new ControlRegistry();
+    registry.updateFromPayload({
+      agent_name: "agent-1",
+      halted: true,
+      halt_source: "team",
+      halt_reason: "incident",
+      revision: 2_000_004,
       require_guardrails: "OFF",
     });
     registry.updateFromPayload({
       agent_name: "agent-1",
-      halted: false,
+      halted: true,
       halt_source: "agent",
-      revision: 2_000_000, // higher, but agent-source must not touch team flag
+      halt_reason: "own stop",
+      revision: 3_000_004,
       require_guardrails: "OFF",
     });
-    expect(registry.get("agent-1").halted).toBe(true);
-    expect(registry.get("agent-1").haltSource).toBe("team");
+
+    expect(registry.isHalted("other-agent")).toBe(false);
+    const state = registry.get("agent-1");
+    expect(state.halted).toBe(true);
+    expect(state.haltSource).toBe("agent");
+    expect(state.haltReason).toBe("own stop");
+  });
+
+  it("can be stopped again by the team after a resume", () => {
+    const registry = new ControlRegistry();
+    const team = (halted: boolean, revision: number) =>
+      registry.updateFromPayload({ agent_name: "a", halted, halt_source: halted ? "team" : "none", revision });
+    team(true, 2_000_000);
+    team(false, 3_000_000);
+    team(true, 4_000_000);
+    expect(registry.isHalted("anyone")).toBe(true);
   });
 });
 

@@ -6,7 +6,7 @@
 
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./api.js";
-import { DEFAULT_ENDPOINT, stripTrailingSlashes } from "./config.js";
+import { DEFAULT_ENDPOINT, stripTrailingSlashes, warnIfPlainHttp } from "./config.js";
 
 export interface Answer {
   /** True only for a clear yes. */
@@ -43,14 +43,17 @@ const LONGEST_PAUSE_MS = 30_000;
 
 /** Asks with a pass (`nlp_...`). Without arguments it reads NODELOOM_PASS and NODELOOM_ENDPOINT. */
 export class PassClient {
-  private readonly token: string;
+  // An ES private field: never shown by console.log, util.inspect or JSON.stringify.
+  readonly #token: string;
   private readonly url: string;
 
   constructor(options: { pass?: string; endpoint?: string } = {}) {
     const token = options.pass || process.env.NODELOOM_PASS;
     if (!token) throw new Error("Set NODELOOM_PASS to a pass from NodeLoom, or hand it to PassClient.");
-    this.token = token;
-    this.url = `${stripTrailingSlashes(options.endpoint || process.env.NODELOOM_ENDPOINT || DEFAULT_ENDPOINT)}/gw/ask`;
+    this.#token = token;
+    const endpoint = stripTrailingSlashes(options.endpoint || process.env.NODELOOM_ENDPOINT || DEFAULT_ENDPOINT);
+    warnIfPlainHttp(endpoint, "The pass");
+    this.url = `${endpoint}/gw/ask`;
   }
 
   /**
@@ -70,7 +73,7 @@ export class PassClient {
       if (left <= 0) return answer;
       const started = performance.now();
       const wait = Math.min(WAIT_SECONDS, Math.max(1, Math.floor(left)));
-      answer = await this.send(`${this.url}/${answer.id}?wait=${wait}`, { method: "GET" }, FOLLOW_ATTEMPTS, signal);
+      answer = await this.send(`${this.url}/${pathSegment(answer.id!)}?wait=${wait}`, { method: "GET" }, FOLLOW_ATTEMPTS, signal);
       // The server did not hold the question open
       if (answer.status === "waiting" && performance.now() - started < 1000) await pause(1000, signal);
     }
@@ -84,7 +87,7 @@ export class PassClient {
       try {
         const response = await fetch(url, {
           ...request,
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.token}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.#token}` },
           redirect: "manual",
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
@@ -133,6 +136,14 @@ function read(found: unknown): Answer {
     comment: answer.comment ?? null,
     id: answer.id ?? null,
   };
+}
+
+// The id comes from the server; it must stay one path segment of the follow-up URL.
+function pathSegment(id: string): string {
+  if (id === "" || id === "." || id === "..") {
+    throw new ApiError(200, "This is not an answer from NodeLoom. Check NODELOOM_ENDPOINT.", { id });
+  }
+  return encodeURIComponent(id);
 }
 
 function problem(found: unknown): string | undefined {

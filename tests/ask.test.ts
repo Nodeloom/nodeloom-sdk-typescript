@@ -92,6 +92,18 @@ describe("ask", () => {
     expect(asked).toHaveLength(0);
   });
 
+  it("keeps a strange id from the server as one part of the follow-up address", async () => {
+    answers = [answer("waiting", { id: "a/../b?c=1#d" }), answer("approved")];
+    await ask("send_payment");
+    expect(asked[1]).toMatchObject({ method: "GET", url: "/gw/ask/a%2F..%2Fb%3Fc%3D1%23d?wait=45" });
+  });
+
+  it.each([".", ".."])("does not follow the id %s", async (id) => {
+    answers = [answer("waiting", { id })];
+    await expect(ask("send_payment")).rejects.toBeInstanceOf(ApiError);
+    expect(asked).toHaveLength(1);
+  });
+
   it("needs a pass", async () => {
     vi.stubEnv("NODELOOM_PASS", "");
     await expect(ask("send_payment")).rejects.toThrow("NODELOOM_PASS");

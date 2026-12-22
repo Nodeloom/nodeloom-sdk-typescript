@@ -41,7 +41,8 @@ export class ApiError extends Error {
 
 export class ApiClient {
   private readonly endpoint: string;
-  private readonly apiKey: string;
+  // An ES private field: never shown by console.log, util.inspect or JSON.stringify.
+  readonly #apiKey: string;
   private readonly controlRegistry: ControlRegistry | null;
   private readonly requestTimeoutMs: number;
 
@@ -51,7 +52,7 @@ export class ApiClient {
     controlRegistry: ControlRegistry | null = null,
     requestTimeoutMs: number = 30_000,
   ) {
-    this.apiKey = apiKey;
+    this.#apiKey = apiKey;
     this.endpoint = stripTrailingSlashes(endpoint);
     this.controlRegistry = controlRegistry;
     this.requestTimeoutMs = requestTimeoutMs;
@@ -81,7 +82,7 @@ export class ApiClient {
       method,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${this.#apiKey}`,
       },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(this.requestTimeoutMs),
