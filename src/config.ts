@@ -104,11 +104,9 @@ export function resolveConfig(config: NodeLoomConfig): ResolvedConfig {
 
   const endpoint = stripTrailingSlashes(config.endpoint ?? DEFAULT_ENDPOINT);
 
-  if (endpoint && !endpoint.startsWith("https://") && !endpoint.includes("localhost") && !endpoint.includes("127.0.0.1")) {
-    console.warn(`[nodeloom] WARNING: Endpoint '${endpoint}' does not use HTTPS. API keys will be sent in plaintext.`);
-  }
+  warnIfPlainHttp(endpoint, "API keys");
 
-  return {
+  return hideSecret({
     apiKey: config.apiKey,
     endpoint,
     maxBatchSize: config.maxBatchSize ?? DEFAULT_MAX_BATCH_SIZE,
@@ -121,5 +119,44 @@ export function resolveConfig(config: NodeLoomConfig): ResolvedConfig {
     disabled: config.disabled ?? false,
     controlPollIntervalMs: config.controlPollIntervalMs ?? DEFAULT_CONTROL_POLL_INTERVAL_MS,
     requestTimeoutMs: config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-  };
+  });
+}
+
+const INSPECT = Symbol.for("nodejs.util.inspect.custom");
+const MASK = "***";
+
+/**
+ * Makes `apiKey` non-enumerable and masks it in `util.inspect`,
+ * `console.log` and `JSON.stringify`, so logging the config (or an object
+ * that holds it) never prints the key. `config.apiKey` still reads it.
+ */
+function hideSecret(config: ResolvedConfig): ResolvedConfig {
+  const { apiKey, ...visible } = config;
+  Object.defineProperty(config, "apiKey", { value: apiKey, enumerable: false, writable: false, configurable: false });
+  const masked = () => ({ ...visible, apiKey: MASK });
+  Object.defineProperty(config, "toJSON", { value: masked, enumerable: false });
+  Object.defineProperty(config, INSPECT, { value: masked, enumerable: false });
+  return config;
+}
+
+/**
+ * True when the URL points at this machine: exactly `localhost`, a
+ * `*.localhost` name, `127.0.0.1` or `::1`. Substring checks would also
+ * exempt hosts like `localhost.example.com`.
+ */
+export function isLoopbackUrl(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (host.endsWith(".")) host = host.slice(0, -1);
+  return host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]";
+}
+
+/** Warns once per call when a secret would travel over plain HTTP to another machine. */
+export function warnIfPlainHttp(endpoint: string, what: string): void {
+  if (!endpoint || endpoint.toLowerCase().startsWith("https://") || isLoopbackUrl(endpoint)) return;
+  console.warn(`[nodeloom] WARNING: Endpoint '${endpoint}' does not use HTTPS. ${what} will be sent in plaintext.`);
 }

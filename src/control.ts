@@ -116,13 +116,22 @@ export class ControlRegistry {
     const rawTtl = Number(payload.guardrail_session_ttl_seconds ?? 300);
     const ttl = Number.isFinite(rawTtl) && rawTtl >= 1 && rawTtl <= 86_400 ? rawTtl : 300;
 
-    // Team-wide flag is only mutated by team-source payloads with fresh
-    // revisions. Agent-source payloads never touch team state — otherwise a
-    // late piggy-backed agent response could clobber a team halt issued after it.
-    if (haltSource === "team" && revision >= this.teamRevision) {
-      this.teamHalted = halted;
-      this.teamHaltReason = haltReason;
-      this.teamRevision = revision;
+    // The team flag only moves on fresh revisions, so a late piggy-backed
+    // response cannot clobber a team halt issued after it. The backend's
+    // revision is dominated by the team revision, and while the team is
+    // stopped every payload says halt_source "team". A fresh payload with any
+    // other source therefore means the team stop was lifted (resume sends
+    // "none", or "agent" when the agent itself is still stopped).
+    if (revision >= this.teamRevision) {
+      if (haltSource === "team") {
+        this.teamHalted = halted;
+        this.teamHaltReason = haltReason;
+        this.teamRevision = revision;
+      } else if (this.teamHalted) {
+        this.teamHalted = false;
+        this.teamHaltReason = null;
+        this.teamRevision = revision;
+      }
     }
 
     const agentName = payload.agent_name ?? null;
