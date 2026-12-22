@@ -33,6 +33,9 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
+    # Waits for a reviewer's approval. npm accepts the upload because it trusts this workflow and environment
+    # (trusted publishing), so no npm token is stored in GitHub.
+    environment: npm
     permissions:
       id-token: write
       contents: read
@@ -48,6 +51,5 @@ jobs:
       - name: Set version from tag
         run: npm version ${GITHUB_REF_NAME#v} --no-git-tag-version --allow-same-version
       - name: Publish to npm
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Trusted publishing needs npm 11.5.1 or newer; Node 24 includes it. Provenance is added automatically.
+        run: npm publish --access public
