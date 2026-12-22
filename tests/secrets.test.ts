@@ -1,4 +1,4 @@
-import { inspect } from "node:util";
+import { format, inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../src/api.js";
 import { PassClient } from "../src/ask.js";
@@ -11,14 +11,8 @@ const API_KEY = "sdk_secret_key_that_must_not_leak";
 const PASS = "nlp_secret_pass_that_must_not_leak";
 
 function shown(value: unknown): string[] {
-  const out: string[] = [inspect(value, { depth: 10, showHidden: false }), JSON.stringify(value) ?? ""];
-  // console.log formats with util.inspect
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  console.log(value);
-  console.log("%o", value);
-  out.push(...log.mock.calls.map((call) => inspect(call)));
-  log.mockRestore();
-  return out;
+  // console.log prints what util.format makes of its arguments
+  return [inspect(value, { depth: 10, showHidden: false }), JSON.stringify(value) ?? "", format(value), format("%o", value)];
 }
 
 describe("secrets are not printed", () => {
