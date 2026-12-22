@@ -1,6 +1,6 @@
 {
   "name": "@nodeloom/sdk",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Report agent activity, check guardrails and stop AI agents with NodeLoom",
   "type": "module",
   "main": "./dist/cjs/index.js",
@@ -88,7 +88,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nodeloom/nodeloom-sdk-typescript"
+    "url": "git+https://github.com/Nodeloom/nodeloom-sdk-typescript.git"
   },
   "bugs": {
     "url": "https://github.com/nodeloom/nodeloom-sdk-typescript/issues"
